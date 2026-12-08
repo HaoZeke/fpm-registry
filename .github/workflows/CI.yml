@@ -25,10 +25,10 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v1
+      uses: actions/checkout@50fbc622fc4ef5163becd7fab6573eac35f8462e # v1
 
     - name: Set up Python 3.8
-      uses: actions/setup-python@v2
+      uses: actions/setup-python@e9aba2c848f5ebd159c070c61ea2c4e2b122355e # v2
       with:
         python-version: 3.8
 
@@ -51,7 +51,7 @@ jobs:
 
     - name: Commit updated index
       if: ${{ github.event_name == 'push' }}
-      uses: EndBug/add-and-commit@v4.4.0
+      uses: EndBug/add-and-commit@a988073222b8bd50f3ecfca9c0ab7dfbf0d08ceb # v4.4.0
       with:
         add: index.json
         message: "Rebuild index.json, commit ${{github.sha}} (on:push)"

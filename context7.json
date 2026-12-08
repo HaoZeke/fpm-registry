@@ -1,0 +1,25 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "fpm-registry",
+  "description": "Fortran Package Manager (fpm) registry mirror and package index for d-SEAMS.",
+  "excludeFolders": [
+    ".git",
+    ".github",
+    "target",
+    "build",
+    "dist",
+    "node_modules",
+    ".venv",
+    ".pixi"
+  ],
+  "excludeFiles": [
+    "Cargo.lock",
+    "uv.lock",
+    "pixi.lock",
+    "package-lock.json"
+  ],
+  "rules": [
+    "Prefer documented public interfaces and repository configuration.",
+    "Verify generated artifacts and tests against the current repository layout."
+  ]
+}
