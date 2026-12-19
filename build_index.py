@@ -52,17 +52,18 @@ def main():
 
     # Load registry.toml
     registry = toml.load("registry.toml")
-    # Get authentication for Github API
+    # github3.login(username, password) is HTTP Basic. GITHUB_TOKEN must
+    # be passed as token=, which sends Authorization: token <value>.
     if os.getenv('CI'):
-        user = os.getenv('GITHUB_ACTOR')
         tkn = os.getenv('GITHUB_TOKEN')
     else:
         account = toml.load("account.toml")
-        user = account["github"]["user"]
         tkn = account["github"]["token"]
+    if not tkn:
+        raise SystemExit("GitHub token is empty")
 
     # Setup and authenticate API objects
-    api_context = {"github": github3.login(user, tkn), 
+    api_context = {"github": github3.login(token=tkn),
                 "gitlab": GitlabLite()}
 
     # Loop over packages from registry.toml
@@ -78,20 +79,29 @@ def main():
 
             n_registered += 1
 
+            unchanged = False
             try:
 
                 # Check registry toml entry
                 pkg_info = registry[pkg_name][pkg_version]
+                indexed = (f"{pkg_name}" in index["packages"]
+                    and f"{pkg_version}" in index["packages"][pkg_name])
+                prev = index["packages"][pkg_name][pkg_version] if indexed else None
+                if isinstance(pkg_info, dict) and "tag" in pkg_info:
+                    registry_tag = pkg_info["tag"]
+                else:
+                    registry_tag = None
+                registry_git = pkg_info.get("git") if isinstance(pkg_info, dict) else None
+                # Skip only when the indexed git URL and tag both still match.
+                unchanged = (
+                    prev is not None
+                    and registry_tag is not None
+                    and prev.get("git") == registry_git
+                    and prev.get("git-tag") == registry_tag
+                )
                 check_registry_entry(pkg_name,pkg_version,pkg_info)
 
-                # We can skip versioned packages if already in index.json
-                #  and git tags match
-                if (f"{pkg_name}" in index["packages"]
-                    and f"{pkg_version}" in index["packages"][pkg_name]
-                    and "git-tag" in index["packages"][pkg_name][pkg_version]
-                    and "tag" in registry[pkg_name][pkg_version]
-                    and index["packages"][pkg_name][pkg_version]["git-tag"] ==
-                        registry[pkg_name][pkg_version]["tag"]):
+                if unchanged:
 
                     print("        Package version already indexed and up-to-date, skipping.")
                     n_skip += 1
@@ -126,24 +136,17 @@ def main():
                 index["packages"][pkg_name][pkg_version] = pkg_info_full
 
             except Exception:
-                print(f"        (!) Error processing package '"
+                print("        (!) Error processing package "
                      +f"{pkg_name}-{pkg_version}, skipping.\n")
                 traceback.print_exc()
                 print("")
 
-                # Counting
-                if (f"{pkg_name}" in index["packages"]
-                    and f"{pkg_version}" in index["packages"][pkg_name]):
-
+                # New, or indexed but git/tag changed: --check-new.
+                # Unchanged and still invalid: --check-existing / --check-all.
+                if unchanged:
                     n_breaking += 1
                 else:
                     n_failed += 1
-    
-    # Update index date
-    index["index-date"] = datetime.now().strftime("%c")
-
-    # Save index to index.json
-    json.dump(index, open('index.json', "w"), indent=4)
 
     # Dump counts
     n_indexed = sum(len(index["packages"][p].keys()) for p in index["packages"])
@@ -151,7 +154,7 @@ def main():
     print(f" {n_registered} packages are registered in registry.toml")
     print(f" {n_indexed} packages are indexed in index.json \n")
     print(f" {n_new} unindexed packages were added to the index sucessfully")
-    print(f" {n_failed} unindexed packages failed to be indexed correctly\n")
+    print(f" {n_failed} new or changed packages failed to be indexed correctly\n")
     print(f" {n_update} indexed packages were re-indexed sucessfully")
     print(f" {n_skip} indexed versioned packages were up-to-date and skipped")
     print(f" {n_breaking} indexed packages failed to be re-indexed correctly\n")
@@ -160,10 +163,14 @@ def main():
     print(f"Gitlab API remaining requests: {api_context['gitlab'].ratelimit_remaining}")
 
     if n_breaking > 0 and (args.check_existing or args.check_all):
-        raise Exception(f"There were indexed packages that failed to be re-indexed")
+        raise Exception("There were indexed packages that failed to be re-indexed")
 
     if n_failed > 0 and (args.check_new or args.check_all):
-        raise Exception(f"There were unindexed packages that failed to be indexed")
+        raise Exception("There were new or changed packages that failed to be indexed")
+
+    index["index-date"] = datetime.now().strftime("%c")
+    with open("index.json", "w") as out:
+        json.dump(index, out, indent=4)
 
     
 if __name__ == "__main__":
